@@ -6,8 +6,16 @@ from datetime import datetime, timezone
 from security import hash_password, generate_activation_token, hash_token
 from db import get_connection
 from security import hash_password, generate_activation_token
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(title="User Registration API", description="API for user registration and activation", version="1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5500", "http://127.0.0.1:5500"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
 
 ENFORCE_DOMAIN_WHITELIST = False
 ALLOWED_DOMAINS = {"student.put.poznan.pl"}

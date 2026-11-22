@@ -94,6 +94,7 @@ function RegisterForm() {
           minLength={8}
         />
       </label>
+      <PasswordMeter password={form.password} />
 
       <button type="submit" disabled={sending}>
         {sending ? "Sending..." : "Create account"}
@@ -102,6 +103,43 @@ function RegisterForm() {
       {message ? <p className="message">{message}</p> : null}
       {error ? <p className="message error">{error}</p> : null}
     </form>
+  );
+}
+
+function getPasswordScore(password) {
+  let score = 0;
+  if (password.length >= 8) score++;
+  if (/[a-z]/.test(password)) score++;
+  if (/[A-Z]/.test(password)) score++;
+  if (/[0-9]/.test(password)) score++;
+  if (/[^A-Za-z0-9]/.test(password)) score++;
+  return score;
+}
+
+function PasswordMeter({ password }) {
+  if (!password) return null;
+
+  const score = getPasswordScore(password);
+  let label = "Weak";
+  let color = "#c00";
+  if (score >= 5) {
+    label = "Strong";
+    color = "#2a7a2a";
+  } else if (score >= 3) {
+    label = "Medium";
+    color = "#e69500";
+  }
+
+  return (
+    <div className="meter">
+      <div className="meter-bar">
+        <div
+          className="meter-fill"
+          style={{ width: (score / 5) * 100 + "%", background: color }}
+        />
+      </div>
+      <p className="meter-label" style={{ color: color }}>{label}</p>
+    </div>
   );
 }
 
