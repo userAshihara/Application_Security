@@ -13,7 +13,7 @@ Application_Security/
 ├── css/
 │   └── style.css     ← front-end style
 ├── js/
-│   └── main.js       ← front-end code (React)
+│   └── main.jsx      ← front-end code (React)
 ├── python/
 │   ├── main.py       ← API routes (register, activate, login, logout, me, password reset)
 │   ├── security.py   ← password hashing (bcrypt) and tokens and SHA-256 hashes
@@ -125,7 +125,7 @@ python -m http.server 5500
 
 Then open [http://localhost:5500](http://localhost:5500) in your browser.
 
-**Do not double-click `index.html`.** The page must be opened through the local server, otherwise `main.js` will not work.
+**Do not double-click `index.html`.** The page must be opened through the local server, otherwise `main.jsx` will not work.
 
 ## 8. Test the project
 
