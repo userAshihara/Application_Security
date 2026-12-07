@@ -231,12 +231,15 @@ def register(data: RegisterRequest):
         conn.close()
 
     # Send email (from the console)
-    activation_link = f"http://localhost:8000/api/activate?token={token}"
+    activation_link = f"http://localhost:5500/?activate={token}"
     print("=" * 60)
     print("Activation link (simulation) :", activation_link)
     print("=" * 60)
 
-    return {"message": "Account created. Check the server console for the activation link."}
+    return {
+        "message": "Account created. Use the activation link below.",
+        "activation_link": activation_link,
+    }
 
 
 @app.get("/api/activate")
@@ -386,6 +389,7 @@ def me(user: dict = Depends(get_current_user)):
 @app.post("/api/password-reset/request")
 def request_password_reset(data: ResetRequest):
     email = data.email.lower()
+    reset_link = None
 
     conn = get_connection()
     try:
@@ -408,15 +412,19 @@ def request_password_reset(data: ResetRequest):
                     (user["id"], reset_token_hash, now_utc + RESET_TOKEN_VALIDITY, now_utc),
                 )
 
+                reset_link = RESET_LINK_BASE + reset_token
                 print("=" * 60)
-                print("Reset link (simulation) :", RESET_LINK_BASE + reset_token)
+                print("Reset link (simulation) :", reset_link)
                 print("=" * 60)
         conn.commit()
     finally:
         conn.close()
 
-    # Same answer whether or not the email exists
-    return {"message": "If this email is registered, a reset link has been generated."}
+    # Same message whether or not the email exists. The link is only present when one was created.
+    body = {"message": "If this email is registered, a reset link has been generated."}
+    if reset_link is not None:
+        body["reset_link"] = reset_link
+    return body
 
 
 @app.get("/api/password-reset/verify")

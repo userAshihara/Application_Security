@@ -6,6 +6,19 @@ function App() {
   const [view, setView] = useState("register");
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
+  const [link, setLink] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return {
+      activate: params.get("activate"),
+      reset: params.get("token"),
+    };
+  });
+
+  function openLogin() {
+    window.history.replaceState({}, "", window.location.pathname);
+    setLink({ activate: null, reset: null });
+    setView("login");
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -36,6 +49,14 @@ function App() {
     };
   }, []);
 
+  if (link.activate) {
+    return <ActivatePanel token={link.activate} onContinue={openLogin} />;
+  }
+
+  if (link.reset) {
+    return <ResetPassword token={link.reset} onDone={openLogin} />;
+  }
+
   if (checking) {
     return (
       <div className="auth-box">
@@ -53,8 +74,13 @@ function App() {
       <LoginForm
         onLoggedIn={setUser}
         onSwitch={() => setView("register")}
+        onForgot={() => setView("reset")}
       />
     );
+  }
+
+  if (view === "reset") {
+    return <ResetRequest onSwitch={() => setView("login")} />;
   }
 
   return <RegisterForm onSwitch={() => setView("login")} />;
@@ -69,6 +95,7 @@ function RegisterForm({ onSwitch }) {
     confirm_password: "",
   });
   const [message, setMessage] = useState("");
+  const [activationLink, setActivationLink] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
 
@@ -83,6 +110,7 @@ function RegisterForm({ onSwitch }) {
   async function handleSubmit(event) {
     event.preventDefault();
     setMessage("");
+    setActivationLink("");
     setError("");
 
     if (form.password !== form.confirm_password) {
@@ -111,6 +139,7 @@ function RegisterForm({ onSwitch }) {
       }
 
       setMessage(data.message || "Account created.");
+      setActivationLink(data.activation_link || "");
       setForm({
         first_name: "",
         last_name: "",
@@ -185,6 +214,11 @@ function RegisterForm({ onSwitch }) {
       </button>
 
       {message ? <p className="message">{message}</p> : null}
+      {activationLink ? (
+        <p className="message">
+          <a href={activationLink}>Activate your account</a>
+        </p>
+      ) : null}
       {error ? <p className="message error">{error}</p> : null}
 
       <p className="switch">
@@ -197,7 +231,7 @@ function RegisterForm({ onSwitch }) {
   );
 }
 
-function LoginForm({ onLoggedIn, onSwitch }) {
+function LoginForm({ onLoggedIn, onSwitch, onForgot }) {
   const [form, setForm] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -268,11 +302,291 @@ function LoginForm({ onLoggedIn, onSwitch }) {
       {error ? <p className="message error">{error}</p> : null}
 
       <p className="switch">
+        <button type="button" className="link" onClick={onForgot}>
+          Forgot password?
+        </button>
+      </p>
+      <p className="switch">
         Need an account?{" "}
         <button type="button" className="link" onClick={onSwitch}>
           Register
         </button>
       </p>
+    </form>
+  );
+}
+
+function ActivatePanel({ token, onContinue }) {
+  const [status, setStatus] = useState("loading");
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function activate() {
+      try {
+        const response = await fetch(
+          API_BASE + "/api/activate?token=" + encodeURIComponent(token)
+        );
+        const data = await response.json();
+        if (cancelled) {
+          return;
+        }
+        if (!response.ok) {
+          setStatus("error");
+          setMessage(readError(data));
+          return;
+        }
+        setStatus("ok");
+        setMessage(data.message || "Account activated. You can now log in.");
+      } catch (err) {
+        if (!cancelled) {
+          setStatus("error");
+          setMessage("Could not reach the server.");
+        }
+      }
+    }
+
+    activate();
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  return (
+    <div className="auth-box">
+      <h1>Activation</h1>
+      {status === "loading" ? <p className="message">Activating your account...</p> : null}
+      {status === "ok" ? <p className="message">{message}</p> : null}
+      {status === "error" ? <p className="message error">{message}</p> : null}
+      {status !== "loading" ? (
+        <button type="button" onClick={onContinue}>
+          Go to log in
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function ResetRequest({ onSwitch }) {
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState("");
+  const [resetLink, setResetLink] = useState("");
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setMessage("");
+    setResetLink("");
+    setError("");
+    setSending(true);
+
+    try {
+      const response = await fetch(API_BASE + "/api/password-reset/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(readError(data));
+        return;
+      }
+
+      setMessage(
+        data.message || "If this email is registered, a reset link has been generated."
+      );
+      setResetLink(data.reset_link || "");
+    } catch (err) {
+      setError("Could not reach the server.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <form className="auth-box" onSubmit={handleSubmit}>
+      <h1>Reset password</h1>
+      <p className="hint">Enter your email to get a reset link.</p>
+
+      <label>
+        Email
+        <input
+          type="email"
+          name="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          required
+        />
+      </label>
+
+      <button type="submit" disabled={sending}>
+        {sending ? "Sending..." : "Send reset link"}
+      </button>
+
+      {message ? <p className="message">{message}</p> : null}
+      {resetLink ? (
+        <p className="message">
+          <a href={resetLink}>Reset your password</a>
+        </p>
+      ) : null}
+      {error ? <p className="message error">{error}</p> : null}
+
+      <p className="switch">
+        <button type="button" className="link" onClick={onSwitch}>
+          Back to log in
+        </button>
+      </p>
+    </form>
+  );
+}
+
+function ResetPassword({ token, onDone }) {
+  const [checking, setChecking] = useState(true);
+  const [valid, setValid] = useState(false);
+  const [form, setForm] = useState({ password: "", confirm_password: "" });
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const passwordsDiffer =
+    form.confirm_password !== "" && form.password !== form.confirm_password;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function verify() {
+      try {
+        const response = await fetch(
+          API_BASE + "/api/password-reset/verify?token=" + encodeURIComponent(token)
+        );
+        const data = await response.json();
+        if (cancelled) {
+          return;
+        }
+        if (!response.ok) {
+          setError(readError(data));
+          return;
+        }
+        setValid(true);
+      } catch (err) {
+        if (!cancelled) {
+          setError("Could not reach the server.");
+        }
+      } finally {
+        if (!cancelled) {
+          setChecking(false);
+        }
+      }
+    }
+
+    verify();
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  function handleChange(event) {
+    const { name, value } = event.target;
+    setForm((current) => ({ ...current, [name]: value }));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setMessage("");
+    setError("");
+
+    if (form.password !== form.confirm_password) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setSending(true);
+
+    try {
+      const response = await fetch(API_BASE + "/api/password-reset/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: token, new_password: form.password }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(readError(data));
+        return;
+      }
+
+      setMessage(data.message || "Password updated. You can now log in.");
+      setValid(false);
+    } catch (err) {
+      setError("Could not reach the server.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  if (checking) {
+    return (
+      <div className="auth-box">
+        <h1>Reset password</h1>
+        <p className="message">Checking the reset link...</p>
+      </div>
+    );
+  }
+
+  if (message) {
+    return (
+      <div className="auth-box">
+        <h1>Reset password</h1>
+        <p className="message">{message}</p>
+        <button type="button" onClick={onDone}>
+          Go to log in
+        </button>
+      </div>
+    );
+  }
+
+  if (!valid) {
+    return (
+      <div className="auth-box">
+        <h1>Reset password</h1>
+        <p className="message error">{error || "Invalid reset link."}</p>
+        <button type="button" onClick={onDone}>
+          Go to log in
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form className="auth-box" onSubmit={handleSubmit}>
+      <h1>Choose a new password</h1>
+
+      <PasswordField
+        label="New password"
+        name="password"
+        value={form.password}
+        onChange={handleChange}
+        minLength={8}
+      />
+      <PasswordMeter password={form.password} />
+
+      <PasswordField
+        label="Confirm password"
+        name="confirm_password"
+        value={form.confirm_password}
+        onChange={handleChange}
+        minLength={8}
+      />
+      {passwordsDiffer ? <p className="field-error">Passwords do not match.</p> : null}
+
+      <button type="submit" disabled={sending || passwordsDiffer}>
+        {sending ? "Saving..." : "Update password"}
+      </button>
+
+      {error ? <p className="message error">{error}</p> : null}
     </form>
   );
 }
