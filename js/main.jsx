@@ -95,7 +95,6 @@ function RegisterForm({ onSwitch }) {
     confirm_password: "",
   });
   const [message, setMessage] = useState("");
-  const [activationLink, setActivationLink] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
 
@@ -110,7 +109,6 @@ function RegisterForm({ onSwitch }) {
   async function handleSubmit(event) {
     event.preventDefault();
     setMessage("");
-    setActivationLink("");
     setError("");
 
     if (form.password !== form.confirm_password) {
@@ -138,8 +136,9 @@ function RegisterForm({ onSwitch }) {
         return;
       }
 
-      setMessage(data.message || "Account created.");
-      setActivationLink(data.activation_link || "");
+      setMessage(
+        data.message || "Account created. Please check your email to activate your account. (console log)"
+      );
       setForm({
         first_name: "",
         last_name: "",
@@ -214,11 +213,6 @@ function RegisterForm({ onSwitch }) {
       </button>
 
       {message ? <p className="message">{message}</p> : null}
-      {activationLink ? (
-        <p className="message">
-          <a href={activationLink}>Activate your account</a>
-        </p>
-      ) : null}
       {error ? <p className="message error">{error}</p> : null}
 
       <p className="switch">
@@ -371,14 +365,12 @@ function ActivatePanel({ token, onContinue }) {
 function ResetRequest({ onSwitch }) {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
-  const [resetLink, setResetLink] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
 
   async function handleSubmit(event) {
     event.preventDefault();
     setMessage("");
-    setResetLink("");
     setError("");
     setSending(true);
 
@@ -396,9 +388,8 @@ function ResetRequest({ onSwitch }) {
       }
 
       setMessage(
-        data.message || "If this email is registered, a reset link has been generated."
+        data.message || "If this email is registered, a reset link has been sent to your inbox. (console log)"
       );
-      setResetLink(data.reset_link || "");
     } catch (err) {
       setError("Could not reach the server.");
     } finally {
@@ -427,11 +418,6 @@ function ResetRequest({ onSwitch }) {
       </button>
 
       {message ? <p className="message">{message}</p> : null}
-      {resetLink ? (
-        <p className="message">
-          <a href={resetLink}>Reset your password</a>
-        </p>
-      ) : null}
       {error ? <p className="message error">{error}</p> : null}
 
       <p className="switch">
