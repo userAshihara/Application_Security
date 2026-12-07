@@ -194,38 +194,76 @@ async def root():
 ### Registration & account activation endpoints                             ###
 ###############################################################################
 
+from fastapi import HTTPException, Response
+import pymysql
+
 @app.post("/api/register", status_code=201)
-def register(data: RegisterRequest):
+def register(data: RegisterRequest, response: Response):
     email = data.email.lower()
     check_domain(email)
 
     password_hash = hash_password(data.password)
     token, token_hash, expires_at = generate_activation_token()
+    expires_naive = expires_at.replace(tzinfo=None)
 
     conn = get_connection()
     try:
         with conn.cursor() as cursor:
-            cursor.execute(
-                """
-                INSERT INTO users
-                    (first_name, last_name, email, password_hash,
-                     is_active, activation_token_hash, token_expires_at)
-                VALUES (%s, %s, %s, %s, FALSE, %s, %s)
-                """,
-                (
-                    data.first_name,
-                    data.last_name,
-                    email,
-                    password_hash,
-                    token_hash,
-                    expires_at.replace(tzinfo=None),
-                ),
-            )
+            try:
+                cursor.execute(
+                    """
+                    INSERT INTO users
+                        (first_name, last_name, email, password_hash,
+                         is_active, activation_token_hash, token_expires_at)
+                    VALUES (%s, %s, %s, %s, FALSE, %s, %s)
+                    """,
+                    (
+                        data.first_name,
+                        data.last_name,
+                        email,
+                        password_hash,
+                        token_hash,
+                        expires_naive,
+                    ),
+                )
+                message = "Account created. Check the server console for the activation link."
+
+            except pymysql.err.IntegrityError as e:
+                conn.rollback()
+                if not (e.args[0] == 1062 and "'email'" in str(e.args[1])):
+                    raise
+
+                cursor.execute(
+                    """
+                    UPDATE users
+                    SET first_name = %s,
+                        last_name = %s,
+                        password_hash = %s,
+                        activation_token_hash = %s,
+                        token_expires_at = %s
+                    WHERE email = %s AND is_active = FALSE
+                    """,
+                    (
+                        data.first_name,
+                        data.last_name,
+                        password_hash,
+                        token_hash,
+                        expires_naive,
+                        email,
+                    ),
+                )
+
+                if cursor.rowcount == 0:
+                    raise HTTPException(status_code=409, detail="Email already in use")
+
+                response.status_code = 200
+                message = "Account pending activation. A new activation link has been generated."
+
         conn.commit()
-    except pymysql.err.IntegrityError as e:
+    except HTTPException:
+        raise
+    except Exception:
         conn.rollback()
-        if e.args[0] == 1062 and "'email'" in str(e.args[1]):
-            raise HTTPException(status_code=409, detail="Email already in use")
         raise
     finally:
         conn.close()
@@ -236,9 +274,7 @@ def register(data: RegisterRequest):
     print("Activation link (simulation) :", activation_link)
     print("=" * 60)
 
-    return {
-        "message": "Account created. Check the server console for the activation link."
-    }
+    return {"message": message}
 
 
 @app.get("/api/activate")
