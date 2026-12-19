@@ -1,2 +1,5 @@
 venv/
 /python/__pycache__/
+/python/api/__pycache__/
+/python/services/__pycache__/
+/python/uploads/

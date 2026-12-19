@@ -3,3 +3,4 @@ uvicorn
 pymysql
 bcrypt
 pydantic[email]
+python-multipart
